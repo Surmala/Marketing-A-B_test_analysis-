@@ -1,60 +1,161 @@
-# Marketing A/B Test Analysis — SQL Portfolio Project
+# Marketing A/B Test Analysis (SQL + Python)
 
-## 📝Overview
+Did showing ads actually drive more purchases than showing a neutral public service announcement (PSA)? This project answers that with SQL (MySQL) for exploration and a chi-square test in Python for statistical validation.
 
-This project analyses a marketing A/B test dataset containing approximately 259110 users, split between two groups: one exposed to real product advertisements and one shown a neutral public service announcement (PSA) used as a control. The dataset captures whether each user converted, the total number of ads they were shown, and the day and hour when they saw the most ads. 
-The central business question is straightforward: **did showing ads actually drive more conversions than the control group, and if so, by how much?** Understanding this helps a marketing team decide whether paid ad spend is generating a measurable return and where to concentrate future campaigns.
-
-## 🗒️Approach
-
-The analysis was carried out entirely in SQL (MySQL), working through the problem in four stages.
-
-**Group validation** came first. Before drawing any conclusions, I checked how users were distributed across the two test groups. This revealed a significant imbalance — roughly 96% of users were in the ad group and only 4% in the PSA group. This is worth flagging early because it means direct count comparisons are meaningless; only rates and proportions are valid for comparison.
-
-**Conversion rates** were calculated next using conditional aggregation (`SUM(CASE WHEN converted = 'True' THEN 1 ELSE 0 END)`), giving a clean conversion percentage per group. A chi-square test was then run to confirm that the observed difference was statistically significant and not a result of random chance — given the large sample sizes involved, even a small lift can be reliably detected.
-
-**Ad frequency segmentation** broke the ad group into four exposure buckets (1–10, 11–50, 51–100, and 100+ ads) to test whether users who saw more ads were more likely to convert. This required a `CASE` expression inside a `GROUP BY`, with results ordered by exposure level to make any trend immediately visible.
-
-**Time pattern analysis** used the `most_ads_day` and `most_ads_hour` columns to identify when conversions were strongest. Both were run as separate queries filtered to the ad group only, ordered by conversion rate descending to surface the top-performing windows quickly.
+**Tools:** MySQL, Python (SciPy), Power BI
+**Dataset:** [Marketing A/B Testing (Kaggle)](https://www.kaggle.com/datasets/faviovaz/marketing-ab-testing) | ~588k users, no missing values
 
 ---
 
-## 🔍 Findings
+## 1. Overview
 
-The ad group converted at **4.37%** compared to **2.74%** for the PSA group — a **59.48% relative lift** in conversions. This difference was confirmed as statistically significant via a chi-square test, meaning it is very unlikely to be due to chance.
+A marketing experiment split users into two groups: the **ad group** saw the advertisement, and the **PSA group** (control) saw a neutral public service announcement. The business question: **did the ads lift conversion, and when and how much exposure works best?**
 
-Conversion rate increases consistently with ad exposure and shows no drop-off at high volumes:
-| Ads Seen | Conversion Rate |
-|----------|----------------|
-| 1–10     | ~0.84%         |
-| 11–50    | moderate lift  |
-| 51–100   | strong lift    |
-| 100+     | ~17%           |
-
-Users who saw 100 or more ads converted at roughly **20× the rate** of those who saw fewer than 10 — a striking pattern that suggests heavier exposure is associated with substantially higher intent to purchase.
-
-On timing, **Monday** produced the highest conversion rate among weekdays at **5.40%**, while Saturday was the weakest at **3.83%**. Across hours of the day, the top windows were **16:00 (5.44%)** and **19:00 (4.88%)**, with 14:00 and 20:00 also performing well. Mid-to-late afternoon and early evening consistently outperform other time windows, pointing to a clear targeting opportunity.
-
----
-## 🛑Limitations
-
-**Group imbalance.** The 96/4 split between the ad and PSA groups is far from a balanced experiment. While the chi-square test accounts for this mathematically by working with rates rather than counts, the imbalance raises questions about how the experiment was designed. A more balanced split would give greater confidence in the results.
-
-**Unknown assignment mechanism.** There is no information in the dataset about how users were assigned to each group. If the assignment was not truly random — for example, if users already showing high purchase intent were systematically shown more ads — the frequency-to-conversion correlation may not be causal. It is possible that motivated buyers sought out or were targeted with more ads, rather than the ads themselves creating that motivation.
-
-**No demographic data.** The dataset contains no information about user age, location, device type, or prior purchase history. This makes it impossible to assess whether the ad effect is uniform across user segments or concentrated in a specific sub-group, and it limits how actionable the timing findings are without knowing who is online at those hours.
+| Column | Description |
+|---|---|
+| `user_id` | Unique user identifier |
+| `test_group` | `ad` or `psa` |
+| `converted` | 1 if the user bought the product, 0 if not |
+| `total_ads` | Number of ads the user saw |
+| `most_ads_day` | Day of the week the user saw the most ads |
+| `most_ads_hour` | Hour of the day the user saw the most ads |
 
 ---
 
-## 🗄️ Files
+## 2. Approach
 
-| File | Description |
-|------|-------------|
-| `marketing_ab_analysis.sql` | All SQL queries used in the analysis |
-| `README.md` | This file |
+1. **Loaded and validated the data** in MySQL (row count, preview, column types).
+2. **Checked group sizes first.** The split is highly imbalanced (~96% ad / ~4% PSA).
+3. **Compared conversion rates** between the two groups.
+4. **Segmented by ad exposure** (1-10, 11-50, 51-100, 100+ ads) to see how frequency relates to conversion.
+5. **Analysed timing**: conversion by day of week and by hour of day.
+6. **Validated with a chi-square test** in Python to confirm the lift is not due to chance.
+
+### Key SQL
+
+```sql
+-- Group split
+SELECT
+    test_group,
+    COUNT(*) AS users,
+    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct_of_total
+FROM marketing_ab
+GROUP BY test_group;
+
+-- Conversion rate by group
+SELECT
+    test_group,
+    COUNT(*) AS total_users,
+    SUM(converted) AS converted_users,
+    ROUND(SUM(converted) * 100.0 / COUNT(*), 2) AS conversion_rate_pct
+FROM marketing_ab
+GROUP BY test_group;
+
+-- Conversion by ad volume (ad group only)
+SELECT
+    CASE
+        WHEN total_ads BETWEEN 1 AND 10  THEN '1-10 ads'
+        WHEN total_ads BETWEEN 11 AND 50 THEN '11-50 ads'
+        WHEN total_ads BETWEEN 51 AND 100 THEN '51-100 ads'
+        ELSE '100+ ads'
+    END AS ads_bucket,
+    COUNT(*) AS users,
+    ROUND(SUM(converted) * 100.0 / COUNT(*), 2) AS conversion_rate_pct
+FROM marketing_ab
+WHERE test_group = 'ad'
+GROUP BY ads_bucket
+ORDER BY MIN(total_ads);
+
+-- Conversion by day of week (ad group only)
+SELECT
+    most_ads_day,
+    COUNT(*) AS users,
+    SUM(converted) AS conversions,
+    ROUND(SUM(converted) * 100.0 / COUNT(*), 2) AS conversion_rate_pct
+FROM marketing_ab
+WHERE test_group = 'ad'
+GROUP BY most_ads_day
+ORDER BY conversion_rate_pct DESC;
+
+-- Top 5 hours (ad group only)
+SELECT
+    most_ads_hour,
+    COUNT(*) AS users,
+    ROUND(SUM(converted) * 100.0 / COUNT(*), 2) AS conversion_rate_pct
+FROM marketing_ab
+WHERE test_group = 'ad'
+GROUP BY most_ads_hour
+ORDER BY conversion_rate_pct DESC
+LIMIT 5;
+```
+
+### Statistical test (Python)
+
+```python
+from scipy.stats import chi2_contingency
+
+contingency = [
+    [14423, 550154],  # ad:  converted, not converted
+    [420,   23104]    # psa: converted, not converted
+]
+
+chi2, p, dof, expected = chi2_contingency(contingency)
+print(f"Chi-square: {chi2:.2f}, p-value: {p:.2e}")
+```
 
 ---
 
-## 🛠️ Tools
-**MySQL** — all analysis
+## 3. Findings
+
+| Group | Users | Conversions | Conversion rate |
+|---|---|---|---|
+| Ad | ~564.6k | 14,423 | **2.55%** |
+| PSA | ~23.5k | 420 | **1.79%** |
+
+- **Ads worked.** 2.55% vs 1.79% is a **~43% relative lift** (0.76 percentage points).
+- **The lift is statistically significant.** Chi-square = 54.01, p ≈ 2e-13, so the result is not noise.
+- **More exposure, higher conversion.** No drop-off was found at high volumes.
+
+| Ads seen | Users | Conversion rate |
+|---|---|---|
+| 1-10 | 249,499 | 0.33% |
+| 11-50 | 248,875 | 1.89% |
+| 51-100 | 44,149 | 11.63% |
+| 100+ | 22,054 | 17.14% |
+
+- **Best day:** Monday (3.32%). Weakest: Saturday (2.13%), a spread of 1.19 percentage points.
+- **Best hours:** 16:00 (3.09%) and 20:00 (3.03%), followed closely by 15:00 and 21:00. Mid-to-late afternoon and early evening outperform the rest of the day.
+
+### Recommendations
+
+1. Keep running the ad campaign; it produces a significant, measurable lift over the control.
+2. Concentrate spend on Mondays and on the 15:00-16:00 and 20:00-21:00 windows.
+3. Test frequency capping and retargeting before scaling exposure, since the frequency result may not be causal (see limitations).
+
+---
+
+## 4. Limitations
+
+- **Imbalanced groups (96% / 4%).** The chi-square test accounts for this mathematically, but comparisons should still be read with caution.
+- **Unknown assignment method.** There is no information on whether users were randomly assigned. If high-intent buyers were shown more ads, the frequency-conversion relationship is **correlation, not causation**.
+- **No demographics or dates.** Segment effects (age, location, device) and seasonality cannot be examined.
+- **"Most ads" day and hour** describe peak exposure only, not the exact time of conversion.
+
+---
+
+## 5. Repository structure
+
+```
+├── README.md
+├── sql/
+│   └── marketing_ab_analysis.sql
+├── python/
+│   └── chi_square_test.py
+├── dashboard/
+│   └── marketing_ab_dashboard.pbix
+└── images/
+    └── dashboard_preview.png
+```
+
+---
 
