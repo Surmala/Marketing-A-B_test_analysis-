@@ -15,7 +15,7 @@ A marketing experiment split users into two groups: the **ad group** saw the adv
 |---|---|
 | `user_id` | Unique user identifier |
 | `test_group` | `ad` or `psa` |
-| `converted` | 1 if the user bought the product, 0 if not |
+| `converted` | 1- TRUE if the user bought the product, 0-FALSE if not |
 | `total_ads` | Number of ads the user saw |
 | `most_ads_day` | Day of the week the user saw the most ads |
 | `most_ads_hour` | Hour of the day the user saw the most ads |
