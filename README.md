@@ -127,9 +127,9 @@ print(f"Chi-square: {chi2:.2f}, p-value: {p:.2e}")
 - **Best hours:** 16:00 (3.09%) and 20:00 (3.03%), followed closely by 15:00 and 21:00. Mid-to-late afternoon and early evening outperform the rest of the day.
 ## Dashboard Preview
 
-![Overview](images/page1_overview.png)
-![Ad Exposure](images/page2_ad_exposure.png)
-![Timing](images/page3_timing.png)
+![Overview](images/page1_Overview.png)
+![Ad Exposure](images/page2_Ad_exposure.png)
+![Timing](images/page3_Timing.png)
 ### Recommendations
 
 1. Keep running the ad campaign; it produces a significant, measurable lift over the control.
