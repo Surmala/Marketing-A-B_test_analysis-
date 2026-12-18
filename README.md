@@ -1,4 +1,4 @@
-# Marketing A/B Test Analysis (SQL + Python)
+# Marketing A/B Test Analysis (SQL + Python + Power BI)
 
 Did showing ads actually drive more purchases than showing a neutral public service announcement (PSA)? This project answers that with SQL (MySQL) for exploration and a chi-square test in Python for statistical validation.
 
