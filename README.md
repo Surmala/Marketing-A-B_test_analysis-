@@ -130,6 +130,10 @@ print(f"Chi-square: {chi2:.2f}, p-value: {p:.2e}")
 ![Overview](images/page1_overview.png)
 ![Ad Exposure](images/page2_ad_exposure.png)
 ![Timing](images/page3_timing.png)
+
+**Output:**
+
+![Chi-square output](images/chi_square_output.png)
 ### Recommendations
 
 1. Keep running the ad campaign; it produces a significant, measurable lift over the control.
